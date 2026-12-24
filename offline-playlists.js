@@ -1,5 +1,5 @@
 import {offlineAudio} from './offline-audio.js?v=50';
-const POINTER='harmony-offline-owner',DOCUMENT='@playlists';
+const POINTER='harmony-offline-owner',DOCUMENT='@playlists',SUSPENDED='harmony-offline-suspended-owner';
 const clone=value=>JSON.parse(JSON.stringify(value));
 // A local device session is intentionally separate from server authorization.
 // It never grants access to network resources or administrator operations.
@@ -16,9 +16,11 @@ export function createOfflinePlaylists({audio=offlineAudio,storage=globalThis.lo
  async function complete(id,board){for(const t of board.tracks)if(!await audio.has(id,t.id))return false;return true}
  return{
  owner,
- async restore(){const id=owner(),data=await read(id);if(!data||owner()!==id)return null;const boards=[];for(const b of sorted(data))if(await complete(id,b))boards.push(b);return{...data,boards}},
- async boards(id){const data=await read(id),boards=data?sorted(data):[],available=[];for(const b of boards)if(await complete(id,b))available.push(b);return available},
- async save(me,board){const epoch=generation;return enqueue(async()=>{const id=me.profile.id;if(me.access.status!=='approved')throw Error('Entre novamente para baixar a playlist.');const b=cleanBoard(board,id);if(!await complete(id,b))throw Error('Ainda faltam áudios para concluir o download.');const data=await read(id)||{version:1,boards:[]};data.me=account(me);data.boards=data.boards.filter(x=>x.playlist.id!==b.playlist.id);data.boards.push(b);await write(id,data);if(generation!==epoch)throw Error('Sessão alterada.');storage.setItem(POINTER,id);return b})},
+ suspend(id=owner()){if(id)storage.setItem(SUSPENDED,id)},
+ async resume(me){if(me?.access?.status!=='approved'||!me.profile?.id)return false;const id=me.profile.id,data=await read(id);if(!data)return false;if(storage.getItem(SUSPENDED)===id)storage.removeItem(SUSPENDED);storage.setItem(POINTER,id);return true},
+ async restore(){const id=owner();if(id&&storage.getItem(SUSPENDED)===id)return null;const data=await read(id);if(!data||owner()!==id)return null;const boards=[];for(const b of sorted(data))if(await complete(id,b))boards.push(b);return{...data,boards}},
+ async boards(id){if(storage.getItem(SUSPENDED)===id)return[];const data=await read(id),boards=data?sorted(data):[],available=[];for(const b of boards)if(await complete(id,b))available.push(b);return available},
+ async save(me,board){const epoch=generation;return enqueue(async()=>{const id=me.profile.id;if(me.access.status!=='approved')throw Error('Entre novamente para baixar a playlist.');const b=cleanBoard(board,id);if(!await complete(id,b))throw Error('Ainda faltam áudios para concluir o download.');const data=await read(id)||{version:1,boards:[]};data.me=account(me);data.boards=data.boards.filter(x=>x.playlist.id!==b.playlist.id);data.boards.push(b);await write(id,data);if(generation!==epoch)throw Error('Sessão alterada.');storage.setItem(POINTER,id);if(storage.getItem(SUSPENDED)===id)storage.removeItem(SUSPENDED);return b})},
  async setOrder(id,playlists){return enqueue(async()=>{const data=await read(id);if(!data)return;data.order=playlists.map(p=>p.id);const positions=new Map(data.order.map((id,i)=>[id,i]));for(const b of data.boards)if(positions.has(b.playlist.id))b.playlist.position=positions.get(b.playlist.id);await write(id,data)})},
  async sync(me,board){return enqueue(async()=>{const id=me.profile.id,data=await read(id);if(!data?.boards.some(b=>b.playlist.id===board.playlist.id)||!await complete(id,board))return false;data.me=account(me);data.boards=data.boards.map(b=>b.playlist.id===board.playlist.id?cleanBoard(board,id):b);await write(id,data);return true})},
  async remove(id,playlistId){return enqueue(async()=>{const data=await read(id);if(!data)return;const removed=data.boards.find(b=>b.playlist.id===playlistId);data.boards=data.boards.filter(b=>b.playlist.id!==playlistId);await write(id,data);const keep=new Set(data.boards.flatMap(b=>b.tracks.map(t=>t.id)));for(const t of removed?.tracks||[])if(!keep.has(t.id))await audio.remove(id,t.id)})},
