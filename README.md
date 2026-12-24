@@ -66,20 +66,20 @@ Na playlist, Biblioteca abre uma janela ampla com nomes completos e prévia de �
 
 ## Acesso local sem login online
 
-“Usar offline” fica disponível durante a abertura e na tela de login. Abre as playlists completas já baixadas neste aparelho, na interface atual, sem carregar o SDK de autenticação ou consultar o serviço de contas. Sem downloads completos, encaminha para `local.html`, onde playlists e arquivos são mantidos somente no aparelho. A faixa “Arquivos do aparelho” permite abrir esse modo também a partir das playlists baixadas. O modo explícito `app.html?offline=1#downloads` só tenta reconectar quando a pessoa solicita; Reconectar exige novamente a validação normal da conta.
+Sem conexão, a entrada abre as playlists completas já baixadas no aparelho, na interface atual, sem inicializar o SDK de autenticação. Sem downloads completos, apresenta a lista vazia no mesmo painel. Com conexão, a sessão online é validada normalmente, mesmo que existam downloads ou um atalho antigo contenha `offline=1`. A volta da conexão e o retorno do app ao primeiro plano disparam a reconexão automática. O player local legado permanece acessível diretamente por `local.html`.
 
-HTTP 402 é tratado como indisponibilidade do serviço e permite recuperar somente os downloads locais já aprovados. Login, área administrativa, biblioteca online, dados de outros usuários, URLs privadas novas e gravações na nuvem continuam protegidos. Erros 400/401/403/404 não são convertidos em autorização offline. O armazenamento do aparelho precisa ter uma cópia completa; o modo local não recupera arquivos que só existem na nuvem.
+HTTP 402 na abertura com conexão apresenta indisponibilidade do serviço e uma ação para tentar novamente; não força uma inicialização offline. Login, área administrativa, biblioteca online, dados de outros usuários, URLs privadas novas e gravações na nuvem continuam protegidos. Erros 400/401/403/404 não são convertidos em autorização offline. O armazenamento do aparelho precisa ter uma cópia completa; o modo local não recupera arquivos que só existem na nuvem.
 
 ## Sessão expirada e acesso local
 
-A entrada instalada passa por offline.html, sem importar o backend. Ela oferece playlists completas já baixadas, arquivos do aparelho e acesso separado à conta online. O encerramento automático da sessão/JWT não remove os downloads. Uma recusa confirmada de conta (403 ou estado bloqueado/removido), e a exclusão explícita do download continuam aplicando os controles de limpeza previstos. A saída manual encerra apenas a sessão online e preserva as cópias locais. Falha de autenticação não concede permissão de rede: a leitura local permanece limitada aos dados já presentes no aparelho e ao proprietário local reconhecido.
+A entrada instalada usa `app.html?pwa=1`. Atalhos antigos para `offline.html` respeitam a conexão do aparelho. Sem conexão, a restauração limita-se às playlists completas já salvas; com conexão, abre o fluxo normal da conta. O encerramento automático da sessão/JWT não remove os downloads. Uma recusa confirmada de conta (403 ou estado bloqueado/removido) suspende o acesso local sem excluir os arquivos. A aprovação confirmada restabelece o acesso do mesmo proprietário; a exclusão física fica restrita à remoção explícita do download. A saída manual encerra apenas a sessão online e preserva as cópias locais. Falha de autenticação não concede permissão de rede: a leitura local permanece limitada aos dados já presentes no aparelho e ao proprietário local reconhecido.
 
 Cópias eliminadas por uma versão anterior ou pelo navegador não podem ser reconstruídas apenas com uma atualização. O bloqueio de cota do Supabase continua impedindo obter novos dados privados da nuvem até sua regularização.
 
 
 ## Atalhos antigos no Android e inicialização sem conexão
 
-A abertura offline por `login.html?pwa=1` ou `app.html` não exige login mesmo quando não há uma playlist completa reconhecida. Playlists completas salvas abrem diretamente; sem uma cópia completa, abre a entrada local para arquivos do aparelho. O botão Usar offline pertence ao cartão de login, pois a coluna de apresentação é ocultada no PWA mobile. A ausência de metadados ou arquivos locais não confirma se foram excluídos, limpos pelo navegador ou nunca concluídos; nenhuma dessas situações é resolvida apenas removendo a autenticação.
+A abertura offline por `login.html?pwa=1` ou `app.html` não exige login mesmo quando não há uma playlist completa reconhecida. Playlists completas salvas abrem diretamente; sem uma cópia completa, abre uma lista vazia na mesma interface. O botão Usar offline pertence ao cartão de login, pois a coluna de apresentação é ocultada no PWA mobile. A ausência de metadados ou arquivos locais não confirma se foram excluídos, limpos pelo navegador ou nunca concluídos; nenhuma dessas situações é resolvida apenas removendo a autenticação.
 
 O teste de navegador usa o user-agent Android real junto ao viewport mobile para aplicar a mesma regra de layout do aparelho. Ele fecha e reabre o atalho antigo sem rede, com e sem downloads, e confere a visibilidade do acesso local após sair da conta.
 
@@ -99,3 +99,10 @@ Os atalhos `offline.html` abrem a mesma aplicação de `app.html`, com menu retr
 O destino Harmony fica no projeto `xrwvszghwijgagarfcnf`, organização `Harmony`. A migração preserva UUIDs, hashes de senha, permissões, playlists, biblioteca e as chaves de mídia do cPanel. As sessões antigas não são transferidas; é necessário entrar novamente com o mesmo e-mail e senha. A limpeza de sessão de outro projeto remove apenas a sessão online e seu verificador PKCE; não limpa o ponteiro ou o banco dos áudios offline. Os áudios continuam no cPanel; os buckets do Supabase permanecem sem objetos.
 
 A restauração foi conferida com contagens e SHA-256 por tabela nas 41 tabelas exportadas, e o isolamento foi verificado com as quatro identidades existentes sem criar contas nem enviar e-mails. Funções Edge ativas: cadastro, relatório de erros, notificações administrativas e exclusão de conta. Ferramentas temporárias de exportação e diagnóstico do projeto antigo não são reativadas.
+
+
+## Inicialização conforme a conexão do aparelho
+
+O atalho instalado usa `app.html?pwa=1`. Atalhos antigos para `offline.html` passam a escolher a entrada conforme `navigator.onLine`, e parâmetros antigos `offline=1` não forçam o modo offline quando há conexão. Downloads salvos não substituem a validação normal da sessão online. Ao recuperar a conexão, o app tenta reconectar automaticamente, preservando a reprodução e o modo evento; uma sessão encerrada pede login sem apagar downloads. Sem conexão, a interface offline e as playlists completas baixadas continuam disponíveis. A abertura online com serviço de contas indisponível apresenta uma ação de tentar novamente em vez de fixar o PWA no modo offline.
+
+Reconectar, renovar sessão, pedir novo login ou receber uma recusa de acesso não exclui áudios, chaves ou documentos offline. A suspensão de acesso é registrada separadamente; a validação online de conta aprovada pode reativar a cópia do mesmo usuário, sem novo download.
